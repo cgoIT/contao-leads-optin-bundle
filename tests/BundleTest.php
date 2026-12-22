@@ -75,6 +75,16 @@ final class BundleTest extends ContaoTestCase
         $this->assertContains('optin_tstamp', $names);
     }
 
+    public function testOffersTheExportSettingsForTheOptInTypes(): void
+    {
+        $GLOBALS['TL_DCA']['tl_lead_export']['palettes'] = ['csv' => 'a', 'xls' => 'b', 'xlsx' => 'c'];
+
+        require \dirname(__DIR__).'/contao/dca/tl_lead_export.php';
+
+        $palettes = $GLOBALS['TL_DCA']['tl_lead_export']['palettes'];
+        $this->assertSame(['a', 'b', 'c'], [$palettes['optinCsv'], $palettes['optinXls'], $palettes['optinXlsx']]);
+    }
+
     public function testDeclaresTheDatabaseFields(): void
     {
         foreach (['tl_form', 'tl_lead', 'tl_module'] as $table) {
