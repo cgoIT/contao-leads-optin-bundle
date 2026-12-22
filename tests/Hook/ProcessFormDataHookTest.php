@@ -17,6 +17,9 @@ namespace Cgoit\LeadsOptinBundle\Tests\Hook;
 use Cgoit\LeadsOptinBundle\Hook\ProcessFormDataHook;
 use Cgoit\LeadsOptinBundle\Tests\ContaoTestCase;
 use Contao\CoreBundle\Routing\ContentUrlGenerator;
+use Contao\Database;
+use Contao\Database\Result;
+use Contao\Database\Statement;
 use Contao\Environment;
 use Contao\PageModel;
 use Doctrine\DBAL\Connection;
@@ -87,6 +90,46 @@ final class ProcessFormDataHookTest extends ContaoTestCase
         $token = $this->db->fetchOne('SELECT optin_token FROM tl_lead WHERE id=1');
 
         $this->assertSame(\sprintf($expected, $token), $this->sent['tokens']['optin_url']);
+    }
+
+    public function testFallsBackToTheCurrentPageIfTheTargetPageWasDeleted(): void
+    {
+        // PageModel::findById() finds nothing
+        $result = $this->createStub(Result::class);
+        $result
+            ->method('__get')
+            ->willReturn(0)
+        ;
+
+        $statement = $this->createStub(Statement::class);
+        $statement
+            ->method('limit')
+            ->willReturnSelf()
+        ;
+        $statement
+            ->method('execute')
+            ->willReturn($result)
+        ;
+
+        $database = $this->createStub(Database::class);
+        $database
+            ->method('prepare')
+            ->willReturn($statement)
+        ;
+
+        // The query builder of the model quotes identifiers with the connection
+        $this->container->set('database_connection', $this->db);
+
+        $instance = new \ReflectionProperty(Database::class, 'objInstance');
+        $instance->setValue(null, $database);
+
+        try {
+            $this->invoke($this->formConfig(['leadOptInTarget' => 99]), self::POST);
+        } finally {
+            $instance->setValue(null, null);
+        }
+
+        $this->assertStringStartsWith('https://example.com/formular.html?token=', $this->sent['tokens']['optin_url']);
     }
 
     /**

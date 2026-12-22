@@ -111,8 +111,9 @@ class ProcessFormDataHook
         if ($formConfig['leadOptInTarget']) {
             $page = PageModel::findWithDetails($formConfig['leadOptInTarget']);
 
+            // A deleted target page falls back to the current page
             try {
-                $url = $page->getAbsoluteUrl();
+                $url = $page?->getAbsoluteUrl() ?? $url;
             } catch (\Exception) {
                 // Do nothing
             }
