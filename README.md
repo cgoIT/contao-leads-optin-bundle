@@ -23,6 +23,7 @@ version 2.x was done by [Sebastian Zoglowek](https://github.com/zoglo), thanks f
 | PHP | 8.2 | **8.3** (tested up to 8.5) |
 | Contao | 5.3 | **5.7** |
 | contao-leads | 3.1 | **3.4** |
+| Notification Center | 2.0 | **2.1** |
 
 Installations that do not meet these requirements stay on 4.1.x. Contao 5.8 and 6 are not supported yet, because
 some dependencies do not support them.
@@ -53,6 +54,12 @@ some dependencies do not support them.
 * Forms that also store their data in a database table ("Eingaben speichern") work together with opt-in.
 * With multiple file uploads all files are attached (not only the last one) and `##filenames##` lists them.
 * Submitting a form no longer fails if the opt-in destination page has been deleted.
+* The opt-in export columns keep their configured position and name, and the CSV and Excel settings are available for
+  the opt-in export types. Requests without opt-in have an empty opt-in date.
+* Submitted data no longer contains the internal field `leads-opt-in-id` (e-mail of the form, `##raw_data##`, stored
+  data).
+* The result of the opt-in module is never cached.
+* The unused template `mod_leads_optin.html5` has been removed.
 * Opt-in tokens are generated with a cryptographically secure random generator. Links that have already been sent
   stay valid.
 
@@ -144,9 +151,6 @@ opt-in token, opt-in date and opt-in IP to the list of exported fields.
 To export only confirmed requests, use the filter condition `_optin_tstamp > 0`.
 
 ![Export filter](docs/screenshot-optin-export-filter.png)
-
-Known limitations: the opt-in columns are always appended at the end with their default names, and the CSV and Excel
-settings (separator, line ending, template) are not available for the opt-in export types.
 
 ## List of requests
 
