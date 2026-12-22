@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 /*
- * This file is part of cgoit\contao-leads-optin for Contao Open Source CMS.
+ * This file is part of cgoit\contao-leads-optin-bundle for Contao Open Source CMS.
  *
- * @copyright  Copyright (c) 2024, cgoIT
+ * @copyright  Copyright cgoIT
  * @author     cgoIT <https://cgo-it.de>
  * @author     Christopher Bölter
+ * @author     Carsten Götzinger
  * @license    LGPL-3.0-or-later
  */
 
@@ -95,12 +96,17 @@ class PurgeCron
     private function getUploads(array $leadIds): array
     {
         $uploads = [];
-        $rows = $this->connection->fetchAllAssociative("
+
+        $rows = $this->connection->fetchAllAssociative(
+            "
             SELECT *
             FROM tl_lead_data
             WHERE pid IN (?)
               AND value REGEXP '[a-f0-9]{8}-[a-f0-9]{4}-1[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}'
-        ", [$leadIds], [ArrayParameterType::INTEGER]);
+        ",
+            [$leadIds],
+            [ArrayParameterType::INTEGER],
+        );
 
         foreach ($rows as $row) {
             foreach (StringUtil::deserialize($row['value'], true) as $uuid) {
