@@ -15,13 +15,14 @@ declare(strict_types=1);
 namespace Cgoit\LeadsOptinBundle\Hook;
 
 use Cgoit\LeadsOptinBundle\Trait\TokenTrait;
-use Cgoit\LeadsOptinBundle\Util\Constants;
 use Codefog\HasteBundle\StringParser;
 use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
+use Contao\CoreBundle\Routing\ContentUrlGenerator;
 use Contao\Environment;
 use Contao\Form;
 use Contao\PageModel;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Terminal42\NotificationCenterBundle\NotificationCenter;
 
 /**
@@ -36,6 +37,7 @@ class ProcessFormDataHook
         private readonly NotificationCenter $notificationCenter,
         private readonly Connection $db,
         private readonly StringParser $stringParser,
+        private readonly ContentUrlGenerator $contentUrlGenerator,
     ) {
     }
 
@@ -53,50 +55,71 @@ class ProcessFormDataHook
             return;
         }
 
-        if (!empty($postData[Constants::$OPTIN_FORMFIELD_NAME])) {
-            $arrLead = $this->db->fetchAssociative(
-                'SELECT id FROM tl_lead WHERE main_id=? and form_id=? and post_data=?',
+        $token = bin2hex(random_bytes(16));
+
+        $assigned = $this->assignToken($token, $postData, $formConfig, $arrFiles, $arrLabels);
+        $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [LockSubmissionHook::lockName($postData, $formConfig)]);
+
+        if (!$assigned) {
+            return;
+        }
+
+        $tokens = $this->generateTokens(
+            $this->db,
+            $this->stringParser,
+            $postData,
+            $formConfig,
+            $arrFiles ?: [],
+            $arrLabels,
+        );
+
+        $tokens['optin_token'] = $token;
+        $tokens['optin_url'] = $this->generateOptInUrl($token, $formConfig);
+
+        $bulkyItemsStamp = $this->processBulkyItems($this->notificationCenter, $tokens, $arrFiles ?: []);
+        $stamps = $this->notificationCenter->createBasicStampsForNotification((int) $formConfig['leadOptInNotification'], $tokens, $GLOBALS['TL_LANGUAGE']);
+
+        if (null !== $bulkyItemsStamp) {
+            $stamps = $stamps->with($bulkyItemsStamp);
+        }
+
+        $this->notificationCenter->sendNotificationWithStamps((int) $formConfig['leadOptInNotification'], $stamps);
+    }
+
+    /**
+     * contao-leads has just stored the submission: it is the newest lead with this data that has no token yet.
+     *
+     * @param array<mixed>      $postData
+     * @param array<mixed>      $formConfig
+     * @param array<mixed>|null $arrFiles
+     * @param array<mixed>      $arrLabels
+     */
+    private function assignToken(string $token, array $postData, array $formConfig, array|null $arrFiles, array $arrLabels): bool
+    {
+        // Only one of two identical submissions at the same time can claim a lead, the other one takes the next
+        do {
+            $id = $this->db->fetchOne(
+                "SELECT id FROM tl_lead WHERE main_id=? AND form_id=? AND post_data=? AND optin_token='' AND optin_notification_tstamp=0 ORDER BY id DESC",
                 [$formConfig['leadMain'] ?: $formConfig['id'], $formConfig['id'], serialize($postData)],
             );
 
-            if (empty($arrLead)) {
-                return;
+            if (false === $id) {
+                return false;
             }
 
-            $lead = $arrLead['id'];
-
-            $token = bin2hex(random_bytes(16));
-
-            $set = [
-                'optin_token' => $token,
-                'optin_notification_tstamp' => time(),
-                'optin_files' => !empty($arrFiles) ? serialize($arrFiles) : null,
-                'optin_labels' => serialize($arrLabels),
-            ];
-
-            $this->db->update('tl_lead', $set, ['id' => $lead]);
-
-            $tokens = $this->generateTokens(
-                $this->db,
-                $this->stringParser,
-                $postData,
-                $formConfig,
-                $arrFiles ?: [],
-                $arrLabels,
+            $updated = $this->db->update(
+                'tl_lead',
+                [
+                    'optin_token' => $token,
+                    'optin_notification_tstamp' => time(),
+                    'optin_files' => !empty($arrFiles) ? serialize($arrFiles) : null,
+                    'optin_labels' => serialize($arrLabels),
+                ],
+                ['id' => $id, 'optin_token' => '', 'optin_notification_tstamp' => 0],
             );
+        } while (0 === $updated);
 
-            $tokens['optin_token'] = $token;
-            $tokens['optin_url'] = $this->generateOptInUrl($token, $formConfig);
-
-            $bulkyItemsStamp = $this->processBulkyItems($this->notificationCenter, $tokens, $arrFiles ?: []);
-            $stamps = $this->notificationCenter->createBasicStampsForNotification((int) $formConfig['leadOptInNotification'], $tokens, $GLOBALS['TL_LANGUAGE']);
-
-            if (null !== $bulkyItemsStamp) {
-                $stamps = $stamps->with($bulkyItemsStamp);
-            }
-
-            $this->notificationCenter->sendNotificationWithStamps((int) $formConfig['leadOptInNotification'], $stamps);
-        }
+        return true;
     }
 
     /**
@@ -113,7 +136,7 @@ class ProcessFormDataHook
 
             // A deleted target page falls back to the current page
             try {
-                $url = $page?->getAbsoluteUrl() ?? $url;
+                $url = null === $page ? $url : $this->contentUrlGenerator->generate($page, [], UrlGeneratorInterface::ABSOLUTE_URL);
             } catch (\Exception) {
                 // Do nothing
             }

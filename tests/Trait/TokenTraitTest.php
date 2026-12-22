@@ -87,7 +87,7 @@ final class TokenTraitTest extends ContaoTestCase
 
         $notificationCenter = $this->createStub(NotificationCenter::class);
         $notificationCenter
-            ->method('getBulkyGoodsStorage')
+            ->method('getBulkyItemStorage')
             ->willReturn($storage)
         ;
 

@@ -14,8 +14,10 @@ declare(strict_types=1);
 
 namespace Cgoit\LeadsOptinBundle\Tests\Hook;
 
+use Cgoit\LeadsOptinBundle\Hook\LockSubmissionHook;
 use Cgoit\LeadsOptinBundle\Hook\ProcessFormDataHook;
 use Cgoit\LeadsOptinBundle\Tests\ContaoTestCase;
+use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
 use Contao\CoreBundle\Routing\ContentUrlGenerator;
 use Contao\Database;
 use Contao\Database\Result;
@@ -30,9 +32,11 @@ use Terminal42\NotificationCenterBundle\Receipt\ReceiptCollection;
 
 final class ProcessFormDataHookTest extends ContaoTestCase
 {
-    private const array POST = ['email' => 'jane@example.com', 'leads-opt-in-id' => 'abc'];
+    private const array POST = ['email' => 'jane@example.com'];
 
     private Connection $db;
+
+    private ContentUrlGenerator $urlGenerator;
 
     /**
      * @var array<mixed>
@@ -46,6 +50,8 @@ final class ProcessFormDataHookTest extends ContaoTestCase
         $this->db = $this->createDatabase();
         $this->db->insert('tl_form_field', ['id' => 1, 'pid' => 5, 'name' => 'email', 'leadStore' => '1']);
         $this->db->insert('tl_lead', ['id' => 1, 'main_id' => 5, 'form_id' => 5, 'post_data' => serialize(self::POST)]);
+
+        $this->urlGenerator = $this->createStub(ContentUrlGenerator::class);
 
         Environment::set('uri', 'https://example.com/formular.html');
     }
@@ -68,7 +74,44 @@ final class ProcessFormDataHookTest extends ContaoTestCase
         $this->assertSame('jane@example.com', $this->sent['tokens']['lead_email']);
         $this->assertSame('jane@example.com', $this->sent['tokens']['form_email']);
         $this->assertSame('admin@example.com', $this->sent['tokens']['admin_email']);
-        $this->assertArrayNotHasKey('form_leads-opt-in-id', $this->sent['tokens']);
+    }
+
+    public function testGivesEverySubmissionOfTheSameDataItsOwnLead(): void
+    {
+        $this->db->insert('tl_lead', ['id' => 2, 'main_id' => 5, 'form_id' => 5, 'post_data' => serialize(self::POST)]);
+
+        $this->invoke($this->formConfig(), self::POST);
+        $this->assertSame([1 => false, 2 => true], $this->leadsWithToken());
+
+        $this->invoke($this->formConfig(), self::POST);
+        $this->assertSame([1 => true, 2 => true], $this->leadsWithToken());
+
+        $this->sent = [];
+
+        $this->invoke($this->formConfig(), self::POST);
+        $this->assertSame([], $this->sent);
+    }
+
+    public function testLocksIdenticalSubmissionsUntilTheLeadIsClaimed(): void
+    {
+        $name = LockSubmissionHook::lockName(self::POST, $this->formConfig());
+
+        (new LockSubmissionHook($this->db))(self::POST, $this->formConfig());
+        $this->invoke($this->formConfig(), self::POST);
+
+        $this->assertSame(['get '.$name, 'release '.$name], $this->locks);
+        $this->assertLessThanOrEqual(64, \strlen($name));
+
+        // contao-leads has the default priority 0, the lock has to be taken before
+        $attribute = (new \ReflectionClass(LockSubmissionHook::class))->getAttributes(AsHook::class)[0]->newInstance();
+        $this->assertSame(1, $attribute->priority);
+    }
+
+    public function testDoesNotLockFormsWithoutOptIn(): void
+    {
+        (new LockSubmissionHook($this->db))(self::POST, $this->formConfig(['leadOptIn' => '']));
+
+        $this->assertSame([], $this->locks);
     }
 
     #[DataProvider('targetUrls')]
@@ -77,13 +120,11 @@ final class ProcessFormDataHookTest extends ContaoTestCase
         $page = $this->createModel(PageModel::class, ['id' => 3]);
         (new \ReflectionProperty(PageModel::class, 'blnDetailsLoaded'))->setValue($page, true);
 
-        $urlGenerator = $this->createStub(ContentUrlGenerator::class);
-        $urlGenerator
+        $this->urlGenerator = $this->createStub(ContentUrlGenerator::class);
+        $this->urlGenerator
             ->method('generate')
             ->willReturn($pageUrl)
         ;
-
-        $this->container->set('contao.routing.content_url_generator', $urlGenerator);
 
         $this->invoke($this->formConfig(['leadOptInTarget' => 3]), self::POST);
 
@@ -164,8 +205,15 @@ final class ProcessFormDataHookTest extends ContaoTestCase
 
         yield 'leads disabled' => [['leadEnabled' => ''] + $config, self::POST];
         yield 'opt-in disabled' => [['leadOptIn' => ''] + $config, self::POST];
-        yield 'no opt-in id' => [$config, ['email' => 'jane@example.com']];
-        yield 'no stored lead' => [$config, ['email' => 'other@example.com'] + self::POST];
+        yield 'no stored lead' => [$config, ['email' => 'other@example.com']];
+    }
+
+    /**
+     * @return array<int, bool>
+     */
+    private function leadsWithToken(): array
+    {
+        return array_map(static fn (mixed $token): bool => '' !== $token, $this->db->fetchAllKeyValue('SELECT id, optin_token FROM tl_lead ORDER BY id'));
     }
 
     /**
@@ -200,7 +248,7 @@ final class ProcessFormDataHookTest extends ContaoTestCase
             ->willReturn(new ReceiptCollection())
         ;
 
-        $hook = new ProcessFormDataHook($notificationCenter, $this->db, $this->createStringParser());
+        $hook = new ProcessFormDataHook($notificationCenter, $this->db, $this->createStringParser(), $this->urlGenerator);
         $hook($post, $config, null, ['email' => 'E-Mail'], $this->createForm([]));
     }
 }

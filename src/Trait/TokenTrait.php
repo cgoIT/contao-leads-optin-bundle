@@ -41,6 +41,7 @@ trait TokenTrait
         $arrTokens['raw_data_filled'] = '';
 
         foreach ($arrData as $k => $v) {
+            // Leads submitted with 4.1 or older still carry the internal ID in their data
             if (Constants::$OPTIN_FORMFIELD_NAME === $k) {
                 continue;
             }
@@ -108,7 +109,7 @@ trait TokenTrait
                 }
 
                 $fileItem = FileItem::fromPath($upload['tmp_name'], $upload['name'], $upload['type'], $upload['size']);
-                $vouchers[] = $notificationCenter->getBulkyGoodsStorage()->store($fileItem);
+                $vouchers[] = $notificationCenter->getBulkyItemStorage()->store($fileItem);
             }
 
             if ($vouchers) {

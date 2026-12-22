@@ -53,6 +53,11 @@ abstract class ContaoTestCase extends TestCase
 
     protected Request $request;
 
+    /**
+     * @var list<string>
+     */
+    protected array $locks = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -175,6 +180,22 @@ abstract class ContaoTestCase extends TestCase
         \call_user_func([$native, $method], 'REGEXP', $regexp, 2);
         \call_user_func([$native, $method], 'IF', $if, 3);
         \call_user_func([$native, $method], 'CONCAT', $concat);
+
+        // MySQL's named locks, only recorded
+        $getLock = function (string $name): int {
+            $this->locks[] = 'get '.$name;
+
+            return 1;
+        };
+
+        $releaseLock = function (string $name): int {
+            $this->locks[] = 'release '.$name;
+
+            return 1;
+        };
+
+        \call_user_func([$native, $method], 'GET_LOCK', static fn (string $name, int $timeout): int => $getLock($name), 2);
+        \call_user_func([$native, $method], 'RELEASE_LOCK', $releaseLock, 1);
 
         return $db;
     }
