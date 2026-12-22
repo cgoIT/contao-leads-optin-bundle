@@ -41,6 +41,9 @@ some dependencies do not support them.
   upload fields that allow multiple files. When purging unconfirmed requests, files that another
   request still refers to are kept. Other usages (e.g. in content elements, or multiple uploads of forms without opt-in) cannot
   be detected, so enable *Preserve existing files* ("Bestehende Dateien erhalten") on your upload fields.
+* **Retention period:** files of multiple upload fields are now stored with the request. With *Delete uploads of
+  leads*, the retention period of contao-leads therefore deletes them too, even if another request uses the same file,
+  so enable *Preserve existing files*. Requests submitted before the update are not changed retroactively.
 * **MultiColumnWizard:** `menatwork/contao-multicolumnwizard-bundle` is no longer required. If your project uses it
   and has only installed it through this bundle, add it yourself:
 
@@ -53,15 +56,14 @@ some dependencies do not support them.
 * The opt-in columns can be selected in the export configuration again (contao-leads 3.4).
 * Forms that also store their data in a database table ("Eingaben speichern") work together with opt-in.
 * With multiple file uploads all files are attached (not only the last one) and `##filenames##` lists them.
-* Submitting a form no longer fails if the opt-in destination page has been deleted.
+* Submitting a form no longer fails if the opt-in destination page has been deleted. The link then points to the page
+  of the form, where the request cannot be confirmed, so choose a new destination page.
 * The opt-in export columns keep their configured position and name, and the CSV and Excel settings are available for
   the opt-in export types. Requests without opt-in have an empty opt-in date.
 * Submitted data no longer contains the internal field `leads-opt-in-id` (e-mail of the form, `##raw_data##`, stored
   data).
-* Files of upload fields that allow multiple files are now stored with the request, so they show up in the backend
-  and in exports (paths with the output *Label*). With *Delete uploads of leads*, they are purged with it. The
-  retention period of contao-leads deletes them even if another request uses the same file, so enable *Preserve
-  existing files*. Requests submitted before the update are not completed.
+* Files of upload fields that allow multiple files now show up in the backend and in exports (paths with the output
+  *Label*).
 * The result of the opt-in module is never cached.
 * The unused template `mod_leads_optin.html5` has been removed.
 * Opt-in tokens are generated with a cryptographically secure random generator. Links that have already been sent
@@ -87,6 +89,12 @@ php vendor/bin/contao-console contao:migrate
    second notification.
 3. Requests that are not confirmed in time are deleted by a daily cron job. Make sure that the
    [Contao cron job](https://docs.contao.org/manual/en/performance/cronjobs/) is set up.
+
+> [!WARNING]
+> contao-leads deletes the uploads of requests whose retention period has expired using relative paths. The files are
+> only removed if the cron job runs **from the project directory**, e.g.
+> `cd /path/to/project && php vendor/bin/contao-console contao:cron`. Otherwise (e.g. if the cron job is triggered by
+> page visits) only the database entries are removed and the files stay on the server.
 
 ## Configuration
 
@@ -117,6 +125,10 @@ opened, e.g. to inform the administrator. It knows the tokens above (except for 
 `##optin_tstamp##` and `##optin_ip##`.
 
 ![Notification success](docs/screenshot-notification-success.png)
+
+**Attachments:** to attach uploaded files, enter the tokens of the upload fields in the attachment tokens of the
+message, e.g. `##form_file##` for a field named `file`. This works for both notification types, if the upload field
+has *Store uploaded files* enabled.
 
 ### 2. Form
 
