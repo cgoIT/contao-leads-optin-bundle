@@ -32,6 +32,8 @@ final class LeadsOptInModuleTest extends ContaoTestCase
 {
     private Connection $db;
 
+    private Response $response;
+
     /**
      * @var array<mixed>
      */
@@ -63,6 +65,14 @@ final class LeadsOptInModuleTest extends ContaoTestCase
         $this->assertTrue($this->render('valid-token')->get('isError'));
     }
 
+    public function testForbidsCachingTheResult(): void
+    {
+        $this->render('valid-token');
+
+        $this->assertTrue($this->response->headers->hasCacheControlDirective('no-store'));
+        $this->assertTrue($this->response->headers->hasCacheControlDirective('private'));
+    }
+
     public function testDoesNotStoreTheIpUnlessConfigured(): void
     {
         $this->createModel(FormModel::class, ['id' => 6, 'leadMain' => 0, 'leadOptInStoreIp' => '']);
@@ -91,8 +101,11 @@ final class LeadsOptInModuleTest extends ContaoTestCase
         $this->assertArrayHasKey('optin_tstamp', $this->sent['tokens']);
     }
 
+    /**
+     * @param list<string>|string|null $token
+     */
     #[DataProvider('rejectedRequests')]
-    public function testRejectsInvalidRequests(string|null $token, bool $isBot = false): void
+    public function testRejectsInvalidRequests(array|string|null $token, bool $isBot = false): void
     {
         $this->insertLead(2, 'expired-token', time() - 4 * 24 * 3600);
 
@@ -104,12 +117,13 @@ final class LeadsOptInModuleTest extends ContaoTestCase
     }
 
     /**
-     * @return iterable<string, array{string|null, 1?: bool}>
+     * @return iterable<string, array{list<string>|string|null, 1?: bool}>
      */
     public static function rejectedRequests(): iterable
     {
         yield 'no token' => [null];
         yield 'empty token' => [''];
+        yield 'token as array' => [['x']];
         yield 'unknown token' => ['nope'];
         yield 'expired token' => ['expired-token'];
         yield 'bot' => ['valid-token', true];
@@ -129,9 +143,10 @@ final class LeadsOptInModuleTest extends ContaoTestCase
     }
 
     /**
-     * @param array<string, mixed> $module
+     * @param list<string>|string|null $token
+     * @param array<string, mixed>     $module
      */
-    private function render(string|null $token, array $module = [], bool $isBot = false): FragmentTemplate
+    private function render(array|string|null $token, array $module = [], bool $isBot = false): FragmentTemplate
     {
         $this->request->query->remove('token');
 
@@ -189,7 +204,7 @@ final class LeadsOptInModuleTest extends ContaoTestCase
         );
 
         $template = new FragmentTemplate('frontend_module/leads_optin', static fn () => new Response());
-        $reflection->getMethod('getResponse')->invoke($controller, $template, $model, $this->request);
+        $this->response = $reflection->getMethod('getResponse')->invoke($controller, $template, $model, $this->request);
 
         return $template;
     }
