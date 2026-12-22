@@ -47,6 +47,11 @@ class UpdateModuleType extends AbstractMigration
     public function shouldRun(): bool
     {
         foreach (self::$arrTables as $table) {
+            // Migrations are checked before the schema exists on a fresh installation
+            if (!$this->db->createSchemaManager()->tablesExist([$table])) {
+                continue;
+            }
+
             $oldTypeValue = (int) $this->db
                 ->executeQuery('SELECT COUNT('.self::$column.') FROM '.$table." WHERE type = '".self::$oldValue."'")
                 ->fetchOne() > 0
