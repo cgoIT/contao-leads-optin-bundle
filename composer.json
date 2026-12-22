@@ -8,7 +8,7 @@
     "optin",
     "notification_center"
   ],
-  "version": "4.1.3",
+  "version": "4.2.0",
   "type": "contao-bundle",
   "homepage": "https://cgo-it.de",
   "license": "LGPL-3.0+",

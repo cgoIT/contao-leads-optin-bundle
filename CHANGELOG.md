@@ -1,5 +1,37 @@
 # Changelog
 
+## [4.2.0](https://github.com/cgoIT/contao-leads-optin-bundle/compare/v4.1.3...v4.2.0) (2026-12-22)
+
+
+### Features
+
+* require PHP 8.3 and Contao 5.7, add test suite ([0c4dcda](https://github.com/cgoIT/contao-leads-optin-bundle/commit/0c4dcdace8273f298393a668cf9091f6cc320faf))
+* require PHP 8.3 and Contao 5.7, add tests and fix opt-in bugs ([ff2d6fd](https://github.com/cgoIT/contao-leads-optin-bundle/commit/ff2d6fd288535edaca97bd856b55309a00b4bd68))
+
+
+### Bug Fixes
+
+* add alt text to the opt-in state icon ([56a1472](https://github.com/cgoIT/contao-leads-optin-bundle/commit/56a1472ababd2874a132f25e68c639b216b67a51))
+* assign opt-in leads without the internal leads-opt-in-id field ([c90b0f0](https://github.com/cgoIT/contao-leads-optin-bundle/commit/c90b0f03bf7bd337db48637d2ae5eed449cd500d))
+* attach and list all files of multiple uploads ([7d45361](https://github.com/cgoIT/contao-leads-optin-bundle/commit/7d453617ce0ab0c10925299013d9f8aebe6997af))
+* delete the files of purged uploads ([4a8b02f](https://github.com/cgoIT/contao-leads-optin-bundle/commit/4a8b02fd151798237c3b4dbd7698a16565d925cf))
+* do not store the opt-in ID in the target table of a form ([05f67e3](https://github.com/cgoIT/contao-leads-optin-bundle/commit/05f67e34e979b44201e90771ffb36d0ee1a1747f))
+* fall back to the current page if the opt-in target page was deleted ([27e4dc0](https://github.com/cgoIT/contao-leads-optin-bundle/commit/27e4dc050b3283155ad181f1f421171e7be6ca1b))
+* generate opt-in tokens with random_bytes ([93ccc93](https://github.com/cgoIT/contao-leads-optin-bundle/commit/93ccc9382ba69bf2fc1da6e4df33bf5dcfd61bbe))
+* keep order, names and settings of the opt-in export columns ([00ed3e4](https://github.com/cgoIT/contao-leads-optin-bundle/commit/00ed3e4639e1a14c4667d37a8da1b3f5ac9d008a))
+* never cache the opt-in module and reject array tokens ([c589e72](https://github.com/cgoIT/contao-leads-optin-bundle/commit/c589e7251dd822003886a8e28f328d3cbbc3bd89))
+* offer the opt-in columns in the export of contao-leads 3.4 ([82b94a9](https://github.com/cgoIT/contao-leads-optin-bundle/commit/82b94a982af5a7855079aeb63a605f75eb4c1c3d))
+* purge the files of multiple uploads without deleting shared files ([cce2fbc](https://github.com/cgoIT/contao-leads-optin-bundle/commit/cce2fbc2d0f19128d9799a490c63b9b370f30879))
+* show the opt-in state icon in the lead list again ([6a17e55](https://github.com/cgoIT/contao-leads-optin-bundle/commit/6a17e55beb5448d96d610a42314fe8bc3b4078c2))
+* skip missing upload files when sending notifications ([7d4efb6](https://github.com/cgoIT/contao-leads-optin-bundle/commit/7d4efb6fafca888befa5729196bd54f85a5d8e9b))
+* store the files of multiple upload fields in the lead ([c95656e](https://github.com/cgoIT/contao-leads-optin-bundle/commit/c95656ebacf27b874696ec36a0e1f3e171d929d8))
+* use the Contao 5.7 disabled member icon for unconfirmed requests ([f7c8b2b](https://github.com/cgoIT/contao-leads-optin-bundle/commit/f7c8b2b524fbd7ddfee0120ceb076014605cabbd))
+
+
+### Miscellaneous Chores
+
+* remove the unused legacy module template ([b35e29d](https://github.com/cgoIT/contao-leads-optin-bundle/commit/b35e29d5bde4f47e0e561dbc36ac3cb6cc11ef93))
+
 ## [4.1.3](https://github.com/cgoIT/contao-leads-optin-bundle/compare/v4.1.2...v4.1.3) (2026-12-22)
 
 
