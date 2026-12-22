@@ -46,7 +46,7 @@ class Lead
 
         if (!$row['optin_tstamp']) {
             $iconName = explode('.', (string) $icon);
-            $icon = $iconName[0].'_.'.$iconName[1];
+            $icon = $iconName[0].'--disabled.'.$iconName[1];
         }
 
         $stateLabel = \sprintf(
