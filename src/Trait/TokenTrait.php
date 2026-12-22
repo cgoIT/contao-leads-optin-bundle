@@ -72,8 +72,10 @@ trait TokenTrait
         $arrFileNames = [];
 
         foreach ($arrFiles as $file) {
-            if (\array_key_exists('uploaded', $file) && $file['uploaded']) {
-                $arrFileNames[] = $file['name'];
+            foreach ($this->isAssocArray($file) ? [$file] : $file as $upload) {
+                if (!empty($upload['uploaded'])) {
+                    $arrFileNames[] = $upload['name'];
+                }
             }
         }
 
@@ -93,6 +95,8 @@ trait TokenTrait
         $bulkyItemVouchers = [];
 
         foreach ($arrFiles as $key => $file) {
+            $vouchers = [];
+
             foreach ($this->isAssocArray($file) ? [$file] : $file as $upload) {
                 if (!\is_array($upload) || !isset($upload['tmp_name'])) {
                     throw new \InvalidArgumentException('$value must be an array normalized by the FileUploadNormalizer service.');
@@ -104,9 +108,14 @@ trait TokenTrait
                 }
 
                 $fileItem = FileItem::fromPath($upload['tmp_name'], $upload['name'], $upload['type'], $upload['size']);
-                $voucher = $notificationCenter->getBulkyGoodsStorage()->store($fileItem);
-                $arrTokens['form_'.$key] = $voucher;
-                $bulkyItemVouchers[] = $voucher;
+                $vouchers[] = $notificationCenter->getBulkyGoodsStorage()->store($fileItem);
+            }
+
+            if ($vouchers) {
+                // Comma separated, as the Notification Center does for multiple files
+                $arrTokens['form_'.$key] = implode(',', $vouchers);
+
+                array_push($bulkyItemVouchers, ...$vouchers);
             }
         }
 

@@ -52,6 +52,18 @@ final class TokenTraitTest extends ContaoTestCase
         $this->assertSame('a.pdf', $tokens['filenames']);
     }
 
+    public function testListsTheNamesOfMultipleUploads(): void
+    {
+        $files = [
+            'single' => ['uploaded' => true, 'name' => 'a.pdf'],
+            'multiple' => [['uploaded' => true, 'name' => 'b.pdf'], ['uploaded' => true, 'name' => 'c.pdf']],
+        ];
+
+        $tokens = $this->generateTokens($this->createDatabase(), $this->createStringParser(), [], ['id' => 5, 'leadMain' => 0], $files, []);
+
+        $this->assertSame('a.pdf, b.pdf, c.pdf', $tokens['filenames']);
+    }
+
     public function testResolvesTheLeadFieldsOfAChildForm(): void
     {
         $db = $this->createDatabase();
@@ -87,6 +99,7 @@ final class TokenTraitTest extends ContaoTestCase
         $this->assertInstanceOf(BulkyItemsStamp::class, $stamp);
         $this->assertSame($vouchers, $stamp->all());
         $this->assertSame($vouchers[0], $tokens['form_single']);
+        $this->assertSame($vouchers[1].','.$vouchers[2], $tokens['form_multiple']);
     }
 
     public function testSkipsUploadsThatNoLongerExist(): void
