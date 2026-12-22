@@ -32,6 +32,7 @@ class PurgeCron
     public function __construct(
         private readonly Connection $connection,
         private readonly Filesystem $filesystem,
+        private readonly string $projectDir,
         private readonly LoggerInterface|null $contaoCronLogger = null,
     ) {
     }
@@ -74,7 +75,7 @@ class PurgeCron
         /** @var FilesModel $filesModel */
         foreach ($allUploads as $filesModel) {
             try {
-                $this->filesystem->remove($filesModel->path);
+                $this->filesystem->remove($this->projectDir.'/'.$filesModel->path);
                 $filesModel->delete();
             } catch (IOException) {
                 continue;
@@ -98,11 +99,14 @@ class PurgeCron
         $uploads = [];
 
         $rows = $this->connection->fetchAllAssociative(
+            // Only values of fields that store files: a UUID typed into a text field must not delete a file
             "
-            SELECT *
-            FROM tl_lead_data
-            WHERE pid IN (?)
-              AND value REGEXP '[a-f0-9]{8}-[a-f0-9]{4}-1[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}'
+            SELECT d.*
+            FROM tl_lead_data d
+                JOIN tl_form_field f ON f.id = d.field_id
+            WHERE d.pid IN (?)
+              AND f.storeFile = '1'
+              AND d.value REGEXP '[a-f0-9]{8}-[a-f0-9]{4}-1[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}'
         ",
             [$leadIds],
             [ArrayParameterType::INTEGER],

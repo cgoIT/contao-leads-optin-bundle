@@ -156,9 +156,9 @@ abstract class ContaoTestCase extends TestCase
     {
         $db = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
         $db->executeStatement("CREATE TABLE tl_form (id INTEGER PRIMARY KEY, title TEXT DEFAULT '', leadPurgeUploads TEXT DEFAULT '', leadMain INTEGER DEFAULT 0)");
-        $db->executeStatement("CREATE TABLE tl_form_field (id INTEGER PRIMARY KEY, pid INTEGER, name TEXT, label TEXT DEFAULT '', leadStore TEXT DEFAULT '', invisible TEXT DEFAULT '', sorting INTEGER DEFAULT 0)");
+        $db->executeStatement("CREATE TABLE tl_form_field (id INTEGER PRIMARY KEY, pid INTEGER, name TEXT, label TEXT DEFAULT '', leadStore TEXT DEFAULT '', invisible TEXT DEFAULT '', sorting INTEGER DEFAULT 0, storeFile TEXT DEFAULT '')");
         $db->executeStatement("CREATE TABLE tl_lead (id INTEGER PRIMARY KEY, main_id INTEGER, form_id INTEGER, member_id INTEGER DEFAULT 0, created INTEGER DEFAULT 0, post_data TEXT, optin_token TEXT DEFAULT '', optin_tstamp INTEGER DEFAULT 0, optin_files TEXT, optin_labels TEXT, optin_ip TEXT DEFAULT '', optin_notification_tstamp INTEGER DEFAULT 0)");
-        $db->executeStatement("CREATE TABLE tl_lead_data (id INTEGER PRIMARY KEY, pid INTEGER, main_id INTEGER, name TEXT, value TEXT, label TEXT DEFAULT '', sorting INTEGER DEFAULT 0)");
+        $db->executeStatement("CREATE TABLE tl_lead_data (id INTEGER PRIMARY KEY, pid INTEGER, main_id INTEGER, field_id INTEGER, name TEXT, value TEXT, label TEXT DEFAULT '', sorting INTEGER DEFAULT 0)");
         $db->executeStatement('CREATE TABLE tl_member (id INTEGER PRIMARY KEY, firstname TEXT, lastname TEXT)');
         $db->executeStatement('CREATE TABLE tl_lead_export (id INTEGER PRIMARY KEY, pid INTEGER, lastRun INTEGER DEFAULT 0)');
         $db->executeStatement('CREATE TABLE tl_nc_notification (id INTEGER PRIMARY KEY, title TEXT, type TEXT)');
