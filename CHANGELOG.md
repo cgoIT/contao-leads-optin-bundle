@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.1.3](https://github.com/cgoIT/contao-leads-optin-bundle/compare/v4.1.2...v4.1.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* skip missing tables in UpdateModuleType migration ([ec569dc](https://github.com/cgoIT/contao-leads-optin-bundle/commit/ec569dc6d6df286c94e66a32fa0323442d4015e8))
+
 ## [4.1.2](https://github.com/cgoIT/contao-leads-optin-bundle/compare/v4.1.1...v4.1.2) (2026-03-27)
 
 
