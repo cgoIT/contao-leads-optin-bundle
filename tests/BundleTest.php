@@ -103,4 +103,12 @@ final class BundleTest extends ContaoTestCase
             }
         }
     }
+
+    public function testOptInStateIconIsAPrimaryOperation(): void
+    {
+        require \dirname(__DIR__).'/contao/dca/tl_lead.php';
+
+        // Contao 5.7 does not render icon-only operations inside the "…" menu
+        $this->assertTrue($GLOBALS['TL_DCA']['tl_lead']['list']['operations']['leadsoptin']['primary']);
+    }
 }
