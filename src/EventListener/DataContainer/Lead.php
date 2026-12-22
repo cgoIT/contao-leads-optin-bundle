@@ -19,6 +19,7 @@ use Contao\DataContainer;
 use Contao\Date;
 use Contao\FormModel;
 use Contao\Image;
+use Contao\StringUtil;
 
 /**
  * Provides several function for the optin functions.
@@ -45,19 +46,14 @@ class Lead
 
         if (!$row['optin_tstamp']) {
             $iconName = explode('.', (string) $icon);
-            $icon = $iconName[0].'_.'.$iconName[1];
+            $icon = $iconName[0].'--disabled.'.$iconName[1];
         }
 
-        return Image::getHtml(
-            $iconPath.$icon,
-            '',
-            'title="'.\sprintf(
-                $GLOBALS['TL_LANG']['tl_lead']['optin_label'],
-                $row['optin_tstamp'] ? Date::parse(
-                    $GLOBALS['TL_CONFIG']['datimFormat'],
-                    $row['optin_tstamp'],
-                ) : '',
-            ).'"',
+        $stateLabel = \sprintf(
+            $GLOBALS['TL_LANG']['tl_lead']['optin_label'],
+            $row['optin_tstamp'] ? Date::parse($GLOBALS['TL_CONFIG']['datimFormat'], $row['optin_tstamp']) : '',
         );
+
+        return Image::getHtml($iconPath.$icon, $stateLabel, 'title="'.StringUtil::specialchars($stateLabel).'"');
     }
 }

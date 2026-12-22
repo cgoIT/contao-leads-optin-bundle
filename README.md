@@ -1,101 +1,193 @@
-# Contao Leads-OptIn Bundle
+# Contao Leads Opt-In Bundle
 
 [![Latest Version on Packagist](http://img.shields.io/packagist/v/cgoit/contao-leads-optin-bundle.svg?style=flat)](https://packagist.org/packages/cgoit/contao-leads-optin-bundle)
 ![Dynamic JSON Badge](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FcgoIT%2Fcontao-leads-optin-bundle%2Fmain%2Fcomposer.json&query=%24.require%5B%22contao%2Fcore-bundle%22%5D&label=Contao%20Version)
 [![Installations via composer per month](http://img.shields.io/packagist/dm/cgoit/contao-leads-optin-bundle.svg?style=flat)](https://packagist.org/packages/cgoit/contao-leads-optin-bundle)
 [![Installations via composer total](http://img.shields.io/packagist/dt/cgoit/contao-leads-optin-bundle.svg?style=flat)](https://packagist.org/packages/cgoit/contao-leads-optin-bundle)
 
-***This is a fork from [cboelter/contao-lead-option](https://github.com/cboelter/contao-leads-optin).
-This fork supports notification_center 2.x and leads 3.x.***
+Double opt-in for requests stored with [contao-leads](https://github.com/terminal42/contao-leads), using the
+[Notification Center](https://github.com/terminal42/contao-notification_center).
 
-Most of the work for Version 2.X was done by [Sebastian Zoglowek](https://github.com/zoglo) thanks for this!
+This is a fork of [cboelter/contao-leads-optin](https://github.com/cboelter/contao-leads-optin). Most of the work for
+version 2.x was done by [Sebastian Zoglowek](https://github.com/zoglo), thanks for this!
 
-This Extension provides double opt-in functions for the [Contao-Leads](https://github.com/terminal42/contao-leads) extension.
+## Upgrading to 4.2
 
-## Setup ##
+> [!IMPORTANT]
+> Please read this before you update.
 
-Setup is currently only possible by composer or the contao manager. Just require or search for ```cgoit/contao-leads-optin-bundle``` and install it.
+**New minimum requirements**
 
-## Configuration ##
+| | before | from 4.2 |
+|---|---|---|
+| PHP | 8.2 | **8.3** (tested up to 8.5) |
+| Contao | 5.3 | **5.7** |
+| contao-leads | 3.1 | **3.4** |
+| Notification Center | 2.0 | **2.1** |
 
-#### Notifications ####
+Installations that do not meet these requirements stay on 4.1.x. Contao 5.8 and 6 are not supported yet, because
+some dependencies do not support them.
 
-The extension knows two different types of notifications. One is the notification sent to the user, if he submits the form.
-This contains the optin link and additional informations. It is called "Anfragen speichern: OptIn". 
-The second one is a notification which is sent, if a user successfully clicked on the opt in link. It is called "Anfragen speichern: OptIn Bestätigung".
+**Changed behaviour**
+
+* **Attachments in the opt-in confirmation:** uploaded files can only be attached to the confirmation notification
+  if the upload field has *Store uploaded files* ("Datei speichern") enabled. Otherwise the temporary file no longer
+  exists when the user clicks the opt-in link, and the notification is sent **without the attachment**. Until now the
+  confirmation failed with an error in this case.
+* **Purging uploads:** if *Delete uploads of leads* is enabled, expired requests now really delete the files from the
+  server. Until now, depending on how the cron job was run, only the database entry of the file was removed and the
+  file stayed on the server. Only fields with *Store uploaded files* are taken into account. Files left behind by
+  earlier versions are not removed retroactively, so check your upload folders once. This includes the files of
+  upload fields that allow multiple files. When purging unconfirmed requests, files that another
+  request still refers to are kept. Other usages (e.g. in content elements, or multiple uploads of forms without opt-in) cannot
+  be detected, so enable *Preserve existing files* ("Bestehende Dateien erhalten") on your upload fields.
+* **Retention period:** files of multiple upload fields are now stored with the request. With *Delete uploads of
+  leads*, the retention period of contao-leads therefore deletes them too, even if another request uses the same file,
+  so enable *Preserve existing files*. Requests submitted before the update are not changed retroactively.
+* **MultiColumnWizard:** `menatwork/contao-multicolumnwizard-bundle` is no longer required. If your project uses it
+  and has only installed it through this bundle, add it yourself:
+
+  ```bash
+  composer require menatwork/contao-multicolumnwizard-bundle
+  ```
+
+**Fixed**
+
+* The opt-in columns can be selected in the export configuration again (contao-leads 3.4).
+* Forms that also store their data in a database table ("Eingaben speichern") work together with opt-in.
+* With multiple file uploads all files are attached (not only the last one) and `##filenames##` lists them.
+* Submitting a form no longer fails if the opt-in destination page has been deleted. The link then points to the page
+  of the form, where the request cannot be confirmed, so choose a new destination page.
+* The opt-in export columns keep their configured position and name, and the CSV and Excel settings are available for
+  the opt-in export types. Requests without opt-in have an empty opt-in date.
+* Submitted data no longer contains the internal field `leads-opt-in-id` (e-mail of the form, `##raw_data##`, stored
+  data).
+* Files of upload fields that allow multiple files now show up in the backend and in exports (paths with the output
+  *Label*).
+* The result of the opt-in module is never cached.
+* The unused template `mod_leads_optin.html5` has been removed.
+* Opt-in tokens are generated with a cryptographically secure random generator. Links that have already been sent
+  stay valid.
+
+## Installation
+
+Search for `cgoit/contao-leads-optin-bundle` in the Contao Manager or install it with Composer and update the database
+afterwards:
+
+```bash
+composer require cgoit/contao-leads-optin-bundle
+```
+
+```bash
+php vendor/bin/contao-console contao:migrate
+```
+
+## How it works
+
+1. A visitor submits a form. The request is stored by contao-leads and the opt-in notification with a link is sent.
+2. The visitor opens the link within **3 days**. The page with the opt-in module confirms the request and can send a
+   second notification.
+3. Requests that are not confirmed in time are deleted by a daily cron job. Make sure that the
+   [Contao cron job](https://docs.contao.org/manual/en/performance/cronjobs/) is set up.
+
+> [!WARNING]
+> contao-leads deletes the uploads of requests whose retention period has expired using relative paths. The files are
+> only removed if the cron job runs **from the project directory**, e.g.
+> `cd /path/to/project && php vendor/bin/contao-console contao:cron`. Otherwise (e.g. if the cron job is triggered by
+> page visits) only the database entries are removed and the files stay on the server.
+
+## Configuration
+
+### 1. Notifications
+
+There are two notification types:
 
 ![Notification list](docs/screenshot-notification-list.png)
 
-1. Anfragen speichern: OptIn
+**Opt-in** ("Anfragen speichern: Opt-in") is sent to the visitor after submitting the form. It should contain the
+opt-in link `##optin_url##`.
 
-This notification can use the following simple tokens to send nofications to the user:
-
-``` lead_*, formconfig_*, admin_email, raw_data, optin_token, optin_url ```
-
-The token ```lead_*``` can use every form form like this way: ```lead_email```.
-The token ```formconfig_*``` can use every form config like this way: ```formconfig_id```.
+| Token | Content |
+|---|---|
+| `##optin_url##`, `##optin_token##` | opt-in link and token |
+| `##form_*##` | value of any form field, e.g. `##form_email##` |
+| `##formlabel_*##` | label of a form field |
+| `##lead_*##` | value of a form field that is stored by contao-leads |
+| `##formconfig_*##` | setting of the form, e.g. `##formconfig_title##` |
+| `##raw_data##`, `##raw_data_filled##` | all fields, or all filled fields |
+| `##filenames##` | names of the uploaded files |
+| `##admin_email##` | e-mail address of the administrator |
 
 ![Notification](docs/screenshot-notification.png)
 
-2. Anfragen speichern: OptIn Bestätigung
+**Opt-in confirmation** ("Anfragen speichern: Opt-in Bestätigung") is optional and is sent after the link has been
+opened, e.g. to inform the administrator. It knows the tokens above (except for the link and token) plus
+`##optin_tstamp##` and `##optin_ip##`.
 
-This notification can use the following simple tokens to send nofications to the user:
- 
-``` lead_*, formconfig_*, admin_email ```
+![Notification success](docs/screenshot-notification-success.png)
 
-The token ```lead_*``` can use every form field like this way: ```lead_email```.
-The token ```formconfig_*``` can use every form config like this way: ```formconfig_id```.
+**Attachments:** to attach uploaded files, enter the tokens of the upload fields in the attachment tokens of the
+message, e.g. `##form_file##` for a field named `file`. This works for both notification types, if the upload field
+has *Store uploaded files* enabled.
 
-It is not mandatory and can be used e.g for notify the admin about a new registration.
+### 2. Form
 
-![Notification Success](docs/screenshot-notification-success.png)
+Enable *Store leads* ("Anfragen speichern") for your form and configure it as usual for contao-leads. Then enable
+*Save requests Opt-in* and choose:
 
-*General note: The known simpletoken ##form_\*## will not work in this extension, you need to use ##lead_\*## instead.*
-
-#### Form configuration ####
-
-To use the module, there must be a contao form. Create the form and the form field inside the contao form manager.
-This extension is an addon for the leads extension. So you need to enable this inside the form you want to use the extension.
-
-You have to enable the "Anfragen speichern" checkbox inside the form configuration. After enabling the checkbox, you will see
-the base configuration for leads and another checkbox "Anfragen speicher OptIn". You have to setup the base configuration, then you can
-enable the opt in. Simply choose a notification you have created in the first step, select the ip tracking or not and finally choose a redirect page for the OptIn-Link.
+* the opt-in notification,
+* whether the IP address is saved on confirmation,
+* the destination page of the opt-in link.
 
 ![Form configuration](docs/screenshot-form-configuration.png)
 
-*General note: You have to enable the email field to be stored by leads, if it is not enable, the extension will not work*
+Opt-in can only be enabled for main forms, not for forms that use the configuration of another form. The fields you
+need in the `##lead_*##` tokens, usually the e-mail address, have to be stored by contao-leads.
 
-#### OptIn-Page / Handling module ####
+### 3. Front end module
 
-To get the extension working you have to create a new frontend module of the type "OptIn Verarbeitung". 
+Create a front end module of the type *Opt-in processing* ("Opt-in Verarbeitung") and put it on the destination page.
+You can configure
 
-In this module you can define a note for the successful optin and a note for an optin with errors. The module automatically decides
-which text it will show to the user. As a third configuration you can select a success notification (see notifications section).
+* a success message or a redirect page,
+* an error message for invalid or expired links,
+* the confirmation notification,
+* *User action required*: the request is only confirmed after the visitor has clicked a button. Recommended, because
+  mail scanners often open links automatically.
 
-Include this module on the page, you have selected in form configuration as the "OptIn Zielseite". The opt in will now work.
+![Module configuration](docs/screenshot-optin-verification.png)
 
-![Module verification configuration](docs/screenshot-optin-verification.png)
+## Export
 
-#### Export ####
+The export configuration offers additional export types prefixed with "Opt-in". With them you can add the columns
+opt-in token, opt-in date and opt-in IP to the list of exported fields.
 
-This extension provides a custom exporter for the opt in. In the export configuration you can see a new export types prefixed with "OptIn".
+![Export types](docs/screenshot-optin-export-types.png)
 
-![Export configuration Types](docs/screenshot-optin-export-types.png)
+To export only confirmed requests, use the filter condition `_optin_tstamp > 0`.
 
-They provide a custom data collector and exporter to export all needed data for the optin. You only need to select this exporter and give it a name.
+![Export filter](docs/screenshot-optin-export-filter.png)
 
-##### Filtering the export #####
+## List of requests
 
-If you want to filter the export to only include leads where the opt-in process is completly done, you can use the filter condition with a value
-of `_optin_tstamp > 0`.
+The icon in the list of requests shows whether a request has been confirmed (green) or not (grey).
 
-![Export filter configuration](docs/screenshot-optin-export-filter.png)
+![List of requests](docs/screenshot-optin-export.png)
 
-#### Leads list ####
-The people icon in the backend list of leads shows you the opt in state -> green means opt in is done -> grey means opt in is not done right now.
+## For developers
 
-![Export configuration](docs/screenshot-optin-export.png)
+After a successful opt-in the hook `onLeadOptinSuccess` is executed:
 
-This is it ... you can now use the extension. If you think you have found a bug, feel free to open a github issue or a pull request :-) Thanks!
+```php
+$GLOBALS['TL_HOOKS']['onLeadOptinSuccess'][] = [MyListener::class, 'onLeadOptinSuccess'];
 
-This documentation is sponsored by Stefan Senn (Thanks for that!). 
+// public function onLeadOptinSuccess(array $lead, array $tokens, \Contao\ModuleModel $module): void
+```
+
+Run the tests with `composer run tests`.
+
+## Support
+
+If you think you have found a bug, please open an
+[issue](https://github.com/cgoIT/contao-leads-optin-bundle/issues) or a pull request. The documentation was sponsored
+by Stefan Senn, thanks for that!

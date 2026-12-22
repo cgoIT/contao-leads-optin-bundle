@@ -19,6 +19,8 @@ $GLOBALS['TL_DCA']['tl_lead']['config']['sql']['keys']['post_data'] = 'index';
 // Operations
 $GLOBALS['TL_DCA']['tl_lead']['list']['operations']['leadsoptin'] = [
     'icon' => 'member.svg',
+    // Contao 5.7 hides icon-only operations unless they are primary
+    'primary' => true,
 ];
 
 // Fields

@@ -78,10 +78,10 @@ class LeadsOptInModule extends AbstractFrontendModuleController
         $template->errorMessage = $model->leadOptInErrorMessage;
 
         // Don't do anything on requests of any bot
-        if (!$token || $this->botDetection->checkBotAllTests()) {
+        if (!\is_string($token) || '' === $token || $this->botDetection->checkBotAllTests()) {
             $template->isError = true;
 
-            return $template->getResponse();
+            return $this->uncachedResponse($template);
         }
 
         $arrLead = $this->db->fetchAssociative(
@@ -92,7 +92,7 @@ class LeadsOptInModule extends AbstractFrontendModuleController
         if (!$arrLead || null === ($form = FormModel::findById($arrLead['form_id']))) {
             $template->isError = true;
 
-            return $template->getResponse();
+            return $this->uncachedResponse($template);
         }
 
         // check if we need to generate a form to confirm a real user uses the optIn link
@@ -115,7 +115,7 @@ class LeadsOptInModule extends AbstractFrontendModuleController
                 $template->tokenForm = $tokenForm->generate();
                 $template->showTokenForm = true;
 
-                return $template->getResponse();
+                return $this->uncachedResponse($template);
             }
         }
 
@@ -133,7 +133,7 @@ class LeadsOptInModule extends AbstractFrontendModuleController
         if (0 === $updated) {
             $template->isError = true;
 
-            return $template->getResponse();
+            return $this->uncachedResponse($template);
         }
 
         $formConfig = $form->row();
@@ -187,6 +187,18 @@ class LeadsOptInModule extends AbstractFrontendModuleController
 
         $template->successMessage = $this->stringParser->recursiveReplaceTokensAndTags($model->leadOptInSuccessMessage, $tokens);
 
-        return $template->getResponse();
+        return $this->uncachedResponse($template);
+    }
+
+    /**
+     * The result depends on who opens the link: a page rendered for a bot must not be cached for the visitor.
+     */
+    private function uncachedResponse(FragmentTemplate $template): Response
+    {
+        $response = $template->getResponse();
+        $response->setPrivate();
+        $response->headers->addCacheControlDirective('no-store');
+
+        return $response;
     }
 }

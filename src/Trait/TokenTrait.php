@@ -41,6 +41,7 @@ trait TokenTrait
         $arrTokens['raw_data_filled'] = '';
 
         foreach ($arrData as $k => $v) {
+            // Leads submitted with 4.1 or older still carry the internal ID in their data
             if (Constants::$OPTIN_FORMFIELD_NAME === $k) {
                 continue;
             }
@@ -72,8 +73,10 @@ trait TokenTrait
         $arrFileNames = [];
 
         foreach ($arrFiles as $file) {
-            if (\array_key_exists('uploaded', $file) && $file['uploaded']) {
-                $arrFileNames[] = $file['name'];
+            foreach ($this->isAssocArray($file) ? [$file] : $file as $upload) {
+                if (!empty($upload['uploaded'])) {
+                    $arrFileNames[] = $upload['name'];
+                }
             }
         }
 
@@ -93,22 +96,27 @@ trait TokenTrait
         $bulkyItemVouchers = [];
 
         foreach ($arrFiles as $key => $file) {
-            if ($this->isAssocArray($file)) {
-                $fileItem = FileItem::fromPath($file['tmp_name'], $file['name'], $file['type'], $file['size']);
-                $voucher = $notificationCenter->getBulkyGoodsStorage()->store($fileItem);
-                $arrTokens['form_'.$key] = $voucher;
-                $bulkyItemVouchers[] = $voucher;
-            } else {
-                foreach ($file as $upload) {
-                    if (!\is_array($upload) && !\array_key_exists('tmp_name', (array) $upload)) {
-                        throw new \InvalidArgumentException('$value must be an array normalized by the FileUploadNormalizer service.');
-                    }
+            $vouchers = [];
 
-                    $fileItem = FileItem::fromPath($upload['tmp_name'], $upload['name'], $upload['type'], $upload['size']);
-                    $voucher = $notificationCenter->getBulkyGoodsStorage()->store($fileItem);
-                    $arrTokens['form_'.$key] = $voucher;
-                    $bulkyItemVouchers[] = $voucher;
+            foreach ($this->isAssocArray($file) ? [$file] : $file as $upload) {
+                if (!\is_array($upload) || !isset($upload['tmp_name'])) {
+                    throw new \InvalidArgumentException('$value must be an array normalized by the FileUploadNormalizer service.');
                 }
+
+                // Uploads that are not stored are gone when the opt-in link is clicked, so they cannot be attached
+                if (!is_file($upload['tmp_name'])) {
+                    continue;
+                }
+
+                $fileItem = FileItem::fromPath($upload['tmp_name'], $upload['name'], $upload['type'], $upload['size']);
+                $vouchers[] = $notificationCenter->getBulkyItemStorage()->store($fileItem);
+            }
+
+            if ($vouchers) {
+                // Comma separated, as the Notification Center does for multiple files
+                $arrTokens['form_'.$key] = implode(',', $vouchers);
+
+                array_push($bulkyItemVouchers, ...$vouchers);
             }
         }
 

@@ -15,13 +15,16 @@ declare(strict_types=1);
 namespace Cgoit\LeadsOptinBundle\Hook;
 
 use Cgoit\LeadsOptinBundle\Trait\TokenTrait;
-use Cgoit\LeadsOptinBundle\Util\Constants;
 use Codefog\HasteBundle\StringParser;
 use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
+use Contao\CoreBundle\Routing\ContentUrlGenerator;
 use Contao\Environment;
+use Contao\FilesModel;
 use Contao\Form;
 use Contao\PageModel;
+use Contao\Validator;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Terminal42\NotificationCenterBundle\NotificationCenter;
 
 /**
@@ -36,6 +39,7 @@ class ProcessFormDataHook
         private readonly NotificationCenter $notificationCenter,
         private readonly Connection $db,
         private readonly StringParser $stringParser,
+        private readonly ContentUrlGenerator $contentUrlGenerator,
     ) {
     }
 
@@ -53,49 +57,108 @@ class ProcessFormDataHook
             return;
         }
 
-        if (!empty($postData[Constants::$OPTIN_FORMFIELD_NAME])) {
-            $arrLead = $this->db->fetchAssociative(
-                'SELECT id FROM tl_lead WHERE main_id=? and form_id=? and post_data=?',
+        $token = bin2hex(random_bytes(16));
+
+        $leadId = $this->assignToken($token, $postData, $formConfig, $arrFiles, $arrLabels);
+        $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [LockSubmissionHook::lockName($postData, $formConfig)]);
+
+        if (null === $leadId) {
+            return;
+        }
+
+        $this->storeMultipleUploads($leadId, $formConfig, $arrFiles ?: []);
+
+        $tokens = $this->generateTokens(
+            $this->db,
+            $this->stringParser,
+            $postData,
+            $formConfig,
+            $arrFiles ?: [],
+            $arrLabels,
+        );
+
+        $tokens['optin_token'] = $token;
+        $tokens['optin_url'] = $this->generateOptInUrl($token, $formConfig);
+
+        $bulkyItemsStamp = $this->processBulkyItems($this->notificationCenter, $tokens, $arrFiles ?: []);
+        $stamps = $this->notificationCenter->createBasicStampsForNotification((int) $formConfig['leadOptInNotification'], $tokens, $GLOBALS['TL_LANGUAGE']);
+
+        if (null !== $bulkyItemsStamp) {
+            $stamps = $stamps->with($bulkyItemsStamp);
+        }
+
+        $this->notificationCenter->sendNotificationWithStamps((int) $formConfig['leadOptInNotification'], $stamps);
+    }
+
+    /**
+     * contao-leads has just stored the submission: it is the newest lead with this data that has no token yet.
+     *
+     * @param array<mixed>      $postData
+     * @param array<mixed>      $formConfig
+     * @param array<mixed>|null $arrFiles
+     * @param array<mixed>      $arrLabels
+     */
+    private function assignToken(string $token, array $postData, array $formConfig, array|null $arrFiles, array $arrLabels): int|null
+    {
+        // Only one of two identical submissions at the same time can claim a lead, the other one takes the next
+        do {
+            $id = $this->db->fetchOne(
+                "SELECT id FROM tl_lead WHERE main_id=? AND form_id=? AND post_data=? AND optin_token='' AND optin_notification_tstamp=0 ORDER BY id DESC",
                 [$formConfig['leadMain'] ?: $formConfig['id'], $formConfig['id'], serialize($postData)],
             );
 
-            if (empty($arrLead)) {
-                return;
+            if (false === $id) {
+                return null;
             }
 
-            $lead = $arrLead['id'];
-
-            $token = md5(uniqid((string) mt_rand(), true));
-
-            $set = [
-                'optin_token' => $token,
-                'optin_notification_tstamp' => time(),
-                'optin_files' => !empty($arrFiles) ? serialize($arrFiles) : null,
-                'optin_labels' => serialize($arrLabels),
-            ];
-
-            $this->db->update('tl_lead', $set, ['id' => $lead]);
-
-            $tokens = $this->generateTokens(
-                $this->db,
-                $this->stringParser,
-                $postData,
-                $formConfig,
-                $arrFiles ?: [],
-                $arrLabels,
+            $updated = $this->db->update(
+                'tl_lead',
+                [
+                    'optin_token' => $token,
+                    'optin_notification_tstamp' => time(),
+                    'optin_files' => !empty($arrFiles) ? serialize($arrFiles) : null,
+                    'optin_labels' => serialize($arrLabels),
+                ],
+                ['id' => $id, 'optin_token' => '', 'optin_notification_tstamp' => 0],
             );
+        } while (0 === $updated);
 
-            $tokens['optin_token'] = $token;
-            $tokens['optin_url'] = $this->generateOptInUrl($token, $formConfig);
+        return (int) $id;
+    }
 
-            $bulkyItemsStamp = $this->processBulkyItems($this->notificationCenter, $tokens, $arrFiles ?: []);
-            $stamps = $this->notificationCenter->createBasicStampsForNotification((int) $formConfig['leadOptInNotification'], $tokens, $GLOBALS['TL_LANGUAGE']);
+    /**
+     * contao-leads skips upload fields that allow multiple files. Without this, their files are missing in the lead and
+     * in exports, and are not deleted with it.
+     *
+     * @param array<mixed> $formConfig
+     * @param array<mixed> $arrFiles
+     */
+    private function storeMultipleUploads(int $leadId, array $formConfig, array $arrFiles): void
+    {
+        foreach ($this->getFormFields($this->db, (int) $formConfig['id'], (int) $formConfig['leadMain']) as $field) {
+            $uploads = $arrFiles[$field['postName']] ?? [];
 
-            if (null !== $bulkyItemsStamp) {
-                $stamps = $stamps->with($bulkyItemsStamp);
+            // A single upload is one file, not a list; contao-leads has stored it
+            if (!array_is_list($uploads)) {
+                continue;
             }
 
-            $this->notificationCenter->sendNotificationWithStamps((int) $formConfig['leadOptInNotification'], $stamps);
+            $uuids = array_values(array_filter(array_column($uploads, 'uuid'), Validator::isUuid(...)));
+
+            if (!$uuids) {
+                continue;
+            }
+
+            $this->db->insert('tl_lead_data', [
+                'pid' => $leadId,
+                'sorting' => $field['sorting'],
+                'tstamp' => time(),
+                'main_id' => $field['id'],
+                'field_id' => $field['field_id'],
+                'name' => $field['name'],
+                'value' => serialize($uuids),
+                'label' => serialize(array_map(static fn (string $uuid): string => (string) FilesModel::findByUuid($uuid)?->path, $uuids)),
+            ]);
         }
     }
 
@@ -111,8 +174,9 @@ class ProcessFormDataHook
         if ($formConfig['leadOptInTarget']) {
             $page = PageModel::findWithDetails($formConfig['leadOptInTarget']);
 
+            // A deleted target page falls back to the current page
             try {
-                $url = $page->getAbsoluteUrl();
+                $url = null === $page ? $url : $this->contentUrlGenerator->generate($page, [], UrlGeneratorInterface::ABSOLUTE_URL);
             } catch (\Exception) {
                 // Do nothing
             }

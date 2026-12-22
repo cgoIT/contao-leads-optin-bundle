@@ -27,10 +27,6 @@ trait ExporterTrait
      */
     protected function addColumns(TranslatorInterface $translator, array $arrColumns): array
     {
-        $config = $this->getConfig();
-        $fields = StringUtil::deserialize($config['fields'], true);
-        $arrExportFields = array_column($fields, 'field');
-
         $arrOptinKeys = [
             [
                 'id' => '_optin_token',
@@ -44,7 +40,7 @@ trait ExporterTrait
                 'name' => $translator->trans('tl_lead_export.optin_tstamp', [], 'contao_tl_lead_export'),
                 'output' => AbstractExporter::OUTPUT_VALUE,
                 'format' => 'datim',
-                'value' => static fn ($lead) => $lead['optin_tstamp'],
+                'value' => static fn ($lead) => $lead['optin_tstamp'] ?: '',
                 'label' => static fn () => '',
             ],
             [
@@ -56,9 +52,37 @@ trait ExporterTrait
             ],
         ];
 
-        $arrOptinKeys = array_filter($arrOptinKeys, static fn ($arrOptinKey) => \in_array($arrOptinKey['id'], $arrExportFields, true));
+        $config = $this->getConfig();
 
-        return array_merge($arrColumns, $arrOptinKeys);
+        if (AbstractExporter::EXPORT_FIELDS !== $config['export']) {
+            return $arrColumns;
+        }
+
+        $arrOptinKeys = array_column($arrOptinKeys, null, 'id');
+        $columns = [];
+
+        // The parent keeps the configured order but drops the opt-in fields it does not know
+        foreach (StringUtil::deserialize($config['fields'], true) as $field) {
+            if (isset($arrOptinKeys[$field['field']])) {
+                $column = array_merge($field, $arrOptinKeys[$field['field']]);
+
+                if (!empty($field['name'])) {
+                    $column['name'] = $field['name'];
+                }
+
+                $columns[] = $column;
+            } elseif (($arrColumns[0]['field'] ?? null) === $field['field']) {
+                $columns[] = array_shift($arrColumns);
+            }
+        }
+
+        return $columns;
+    }
+
+    protected function format(mixed $value, string $type): int|string
+    {
+        // Without a value the date formatters would output an arbitrary date; others, like "yesno", need it
+        return '' === $value && \in_array($type, ['date', 'time', 'datim'], true) ? '' : parent::format($value, $type);
     }
 
     /**

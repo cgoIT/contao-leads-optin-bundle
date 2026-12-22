@@ -17,3 +17,9 @@ composer.phar
 composer.lock
 
 .phpunit.result.cache
+
+/.phpunit.cache/
+/build/
+
+# Claude
+/CLAUDE.md
