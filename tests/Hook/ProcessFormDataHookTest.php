@@ -23,7 +23,10 @@ use Contao\Database;
 use Contao\Database\Result;
 use Contao\Database\Statement;
 use Contao\Environment;
+use Contao\FilesModel;
+use Contao\Model\Registry;
 use Contao\PageModel;
+use Contao\StringUtil;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Terminal42\NotificationCenterBundle\NotificationCenter;
@@ -42,6 +45,11 @@ final class ProcessFormDataHookTest extends ContaoTestCase
      * @var array<mixed>
      */
     private array $sent = [];
+
+    /**
+     * @var array<mixed>|null
+     */
+    private array|null $files = null;
 
     protected function setUp(): void
     {
@@ -90,6 +98,34 @@ final class ProcessFormDataHookTest extends ContaoTestCase
 
         $this->invoke($this->formConfig(), self::POST);
         $this->assertSame([], $this->sent);
+    }
+
+    public function testStoresTheFilesOfMultipleUploadsWithTheLead(): void
+    {
+        $this->db->insert('tl_form_field', ['id' => 2, 'pid' => 5, 'name' => 'docs', 'leadStore' => '1', 'sorting' => 64]);
+        $this->db->insert('tl_form_field', ['id' => 3, 'pid' => 5, 'name' => 'photo', 'leadStore' => '1']);
+
+        $uuids = ['a1b2c3d4-e5f6-11ee-8c90-0242ac120002', 'b1b2c3d4-e5f6-11ee-8c90-0242ac120002'];
+
+        foreach ($uuids as $i => $uuid) {
+            $file = $this->createModel(FilesModel::class, ['id' => $i + 1, 'uuid' => StringUtil::uuidToBin($uuid), 'path' => \sprintf('files/%d.pdf', $i)]);
+            Registry::getInstance()->registerAlias($file, 'uuid', StringUtil::uuidToBin($uuid));
+        }
+
+        // tmp_name does not exist, so nothing is attached to the notification
+        $upload = static fn (string $uuid): array => ['name' => 'a.pdf', 'tmp_name' => '/missing', 'uploaded' => true, 'uuid' => $uuid];
+
+        // The single upload "photo" is stored by contao-leads itself
+        $this->files = ['docs' => array_map($upload, $uuids), 'photo' => $upload($uuids[0])];
+
+        $this->invoke($this->formConfig(), self::POST);
+
+        $rows = $this->db->fetchAllAssociative('SELECT pid, main_id, field_id, name, value, label, sorting FROM tl_lead_data');
+
+        $this->assertSame(
+            [['pid' => 1, 'main_id' => 2, 'field_id' => 2, 'name' => 'docs', 'value' => serialize($uuids), 'label' => serialize(['files/0.pdf', 'files/1.pdf']), 'sorting' => 64]],
+            $rows,
+        );
     }
 
     public function testLocksIdenticalSubmissionsUntilTheLeadIsClaimed(): void
@@ -249,6 +285,6 @@ final class ProcessFormDataHookTest extends ContaoTestCase
         ;
 
         $hook = new ProcessFormDataHook($notificationCenter, $this->db, $this->createStringParser(), $this->urlGenerator);
-        $hook($post, $config, null, ['email' => 'E-Mail'], $this->createForm([]));
+        $hook($post, $config, $this->files, ['email' => 'E-Mail'], $this->createForm([]));
     }
 }

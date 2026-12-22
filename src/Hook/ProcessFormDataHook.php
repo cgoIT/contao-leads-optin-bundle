@@ -19,8 +19,10 @@ use Codefog\HasteBundle\StringParser;
 use Contao\CoreBundle\DependencyInjection\Attribute\AsHook;
 use Contao\CoreBundle\Routing\ContentUrlGenerator;
 use Contao\Environment;
+use Contao\FilesModel;
 use Contao\Form;
 use Contao\PageModel;
+use Contao\Validator;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Terminal42\NotificationCenterBundle\NotificationCenter;
@@ -57,12 +59,14 @@ class ProcessFormDataHook
 
         $token = bin2hex(random_bytes(16));
 
-        $assigned = $this->assignToken($token, $postData, $formConfig, $arrFiles, $arrLabels);
+        $leadId = $this->assignToken($token, $postData, $formConfig, $arrFiles, $arrLabels);
         $this->db->fetchOne('SELECT RELEASE_LOCK(?)', [LockSubmissionHook::lockName($postData, $formConfig)]);
 
-        if (!$assigned) {
+        if (null === $leadId) {
             return;
         }
+
+        $this->storeMultipleUploads($leadId, $formConfig, $arrFiles ?: []);
 
         $tokens = $this->generateTokens(
             $this->db,
@@ -94,7 +98,7 @@ class ProcessFormDataHook
      * @param array<mixed>|null $arrFiles
      * @param array<mixed>      $arrLabels
      */
-    private function assignToken(string $token, array $postData, array $formConfig, array|null $arrFiles, array $arrLabels): bool
+    private function assignToken(string $token, array $postData, array $formConfig, array|null $arrFiles, array $arrLabels): int|null
     {
         // Only one of two identical submissions at the same time can claim a lead, the other one takes the next
         do {
@@ -104,7 +108,7 @@ class ProcessFormDataHook
             );
 
             if (false === $id) {
-                return false;
+                return null;
             }
 
             $updated = $this->db->update(
@@ -119,7 +123,43 @@ class ProcessFormDataHook
             );
         } while (0 === $updated);
 
-        return true;
+        return (int) $id;
+    }
+
+    /**
+     * contao-leads skips upload fields that allow multiple files. Without this, their files are missing in the lead and
+     * in exports, and are not deleted with it.
+     *
+     * @param array<mixed> $formConfig
+     * @param array<mixed> $arrFiles
+     */
+    private function storeMultipleUploads(int $leadId, array $formConfig, array $arrFiles): void
+    {
+        foreach ($this->getFormFields($this->db, (int) $formConfig['id'], (int) $formConfig['leadMain']) as $field) {
+            $uploads = $arrFiles[$field['postName']] ?? [];
+
+            // A single upload is one file, not a list; contao-leads has stored it
+            if (!array_is_list($uploads)) {
+                continue;
+            }
+
+            $uuids = array_values(array_filter(array_column($uploads, 'uuid'), Validator::isUuid(...)));
+
+            if (!$uuids) {
+                continue;
+            }
+
+            $this->db->insert('tl_lead_data', [
+                'pid' => $leadId,
+                'sorting' => $field['sorting'],
+                'tstamp' => time(),
+                'main_id' => $field['id'],
+                'field_id' => $field['field_id'],
+                'name' => $field['name'],
+                'value' => serialize($uuids),
+                'label' => serialize(array_map(static fn (string $uuid): string => (string) FilesModel::findByUuid($uuid)?->path, $uuids)),
+            ]);
+        }
     }
 
     /**

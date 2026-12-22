@@ -38,8 +38,8 @@ some dependencies do not support them.
   server. Until now, depending on how the cron job was run, only the database entry of the file was removed and the
   file stayed on the server. Only fields with *Store uploaded files* are taken into account. Files left behind by
   earlier versions are not removed retroactively, so check your upload folders once. This includes the files of
-  upload fields that allow multiple files. Files that another request
-  still refers to are kept. Other usages (e.g. in content elements, or multiple uploads of forms without opt-in) cannot
+  upload fields that allow multiple files. When purging unconfirmed requests, files that another
+  request still refers to are kept. Other usages (e.g. in content elements, or multiple uploads of forms without opt-in) cannot
   be detected, so enable *Preserve existing files* ("Bestehende Dateien erhalten") on your upload fields.
 * **MultiColumnWizard:** `menatwork/contao-multicolumnwizard-bundle` is no longer required. If your project uses it
   and has only installed it through this bundle, add it yourself:
@@ -58,6 +58,10 @@ some dependencies do not support them.
   the opt-in export types. Requests without opt-in have an empty opt-in date.
 * Submitted data no longer contains the internal field `leads-opt-in-id` (e-mail of the form, `##raw_data##`, stored
   data).
+* Files of upload fields that allow multiple files are now stored with the request, so they show up in the backend
+  and in exports (paths with the output *Label*). With *Delete uploads of leads*, they are purged with it. The
+  retention period of contao-leads deletes them even if another request uses the same file, so enable *Preserve
+  existing files*. Requests submitted before the update are not completed.
 * The result of the opt-in module is never cached.
 * The unused template `mod_leads_optin.html5` has been removed.
 * Opt-in tokens are generated with a cryptographically secure random generator. Links that have already been sent
