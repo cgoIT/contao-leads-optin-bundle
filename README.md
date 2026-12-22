@@ -36,9 +36,10 @@ some dependencies do not support them.
 * **Purging uploads:** if *Delete uploads of leads* is enabled, expired requests now really delete the files from the
   server. Until now, depending on how the cron job was run, only the database entry of the file was removed and the
   file stayed on the server. Only fields with *Store uploaded files* are taken into account. Files left behind by
-  earlier versions are not removed retroactively, so check your upload folders once. Upload fields that
-  allow multiple files are not covered: contao-leads does not store their files with the request, so the purge does not
-  delete them.
+  earlier versions are not removed retroactively, so check your upload folders once. This includes the files of
+  upload fields that allow multiple files. Files that another request
+  still refers to are kept. Other usages (e.g. in content elements, or multiple uploads of forms without opt-in) cannot
+  be detected, so enable *Preserve existing files* ("Bestehende Dateien erhalten") on your upload fields.
 * **MultiColumnWizard:** `menatwork/contao-multicolumnwizard-bundle` is no longer required. If your project uses it
   and has only installed it through this bundle, add it yourself:
 
