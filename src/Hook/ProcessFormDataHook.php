@@ -65,7 +65,7 @@ class ProcessFormDataHook
 
             $lead = $arrLead['id'];
 
-            $token = md5(uniqid((string) mt_rand(), true));
+            $token = bin2hex(random_bytes(16));
 
             $set = [
                 'optin_token' => $token,

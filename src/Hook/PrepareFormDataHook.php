@@ -36,7 +36,7 @@ class PrepareFormDataHook
             return;
         }
 
-        $uniqueId = md5(uniqid((string) mt_rand(), true));
+        $uniqueId = bin2hex(random_bytes(16));
         $submittedData[Constants::$OPTIN_FORMFIELD_NAME] = $uniqueId;
     }
 }
