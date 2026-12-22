@@ -70,6 +70,19 @@ final class DataContainerTest extends ContaoTestCase
         $this->assertSame('leadMain', $palette(2));
     }
 
+    public function testDescribesTheOptInStateOfTheIcon(): void
+    {
+        $this->createModel(FormModel::class, ['id' => 5, 'leadEnabled' => '1', 'leadOptIn' => '1']);
+
+        $this->container->setParameter('contao.backend.icons', ['system/themes/flexible/icons/member_.svg' => ['path' => '/icon.svg', 'width' => 16, 'height' => 16]]);
+        $GLOBALS['TL_LANG']['tl_lead']['optin_label'] = 'Opt-in: %s';
+
+        $html = (new Lead())->showOptInState(['form_id' => 5, 'optin_tstamp' => 0], null, '', '', 'member.svg', '', 'tl_lead', [], null, false, null, null, $this->createStub(DataContainer::class));
+
+        $this->assertStringContainsString('alt="Opt-in: "', $html);
+        $this->assertStringContainsString('title="Opt-in: "', $html);
+    }
+
     public function testShowsNoStateIconForFormsWithoutOptIn(): void
     {
         $this->createModel(FormModel::class, ['id' => 5, 'leadEnabled' => '1', 'leadOptIn' => '']);
