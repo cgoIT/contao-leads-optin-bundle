@@ -67,6 +67,8 @@ jobs:
                 run: composer install --no-interaction --no-progress
 
             -   name: Measure the test coverage
+                # "bash" sets pipefail, otherwise "tee" hides failing tests
+                shell: bash
                 run: |
                     mkdir -p build
                     vendor/bin/phpunit --coverage-text --coverage-filter src --coverage-clover build/clover.xml | tee build/coverage.txt

@@ -167,10 +167,14 @@ abstract class ContaoTestCase extends TestCase
         $native = $db->getNativeConnection();
         $this->assertInstanceOf(\PDO::class, $native);
 
-        // MySQL's REGEXP operator, used by the purge cron
+        // MySQL's REGEXP operator (purge cron) and IF()/CONCAT() (leads exporter, built into SQLite only since 3.48/3.44)
         $regexp = static fn (string $pattern, mixed $value): int => (int) preg_match('/'.$pattern.'/i', (string) $value);
+        $if = static fn (mixed $condition, mixed $then, mixed $else): mixed => $condition ? $then : $else;
+        $concat = static fn (mixed ...$parts): string => implode('', $parts);
         $method = method_exists($native, 'createFunction') ? 'createFunction' : 'sqliteCreateFunction';
         \call_user_func([$native, $method], 'REGEXP', $regexp, 2);
+        \call_user_func([$native, $method], 'IF', $if, 3);
+        \call_user_func([$native, $method], 'CONCAT', $concat);
 
         return $db;
     }
