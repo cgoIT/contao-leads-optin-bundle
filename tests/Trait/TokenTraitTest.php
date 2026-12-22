@@ -89,6 +89,15 @@ final class TokenTraitTest extends ContaoTestCase
         $this->assertSame($vouchers[0], $tokens['form_single']);
     }
 
+    public function testSkipsUploadsThatNoLongerExist(): void
+    {
+        $upload = ['tmp_name' => '/does/not/exist', 'name' => 'a.pdf', 'type' => 'application/pdf', 'size' => 1];
+        $tokens = [];
+
+        $this->assertNull($this->processBulkyItems($this->createStub(NotificationCenter::class), $tokens, ['single' => $upload, 'multiple' => [$upload]]));
+        $this->assertSame([], $tokens);
+    }
+
     public function testNeedsNoStampWithoutUploads(): void
     {
         $tokens = [];
