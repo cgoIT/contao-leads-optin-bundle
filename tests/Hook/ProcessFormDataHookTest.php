@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of cgoit\contao-leads-optin-bundle for Contao Open Source CMS.
+ *
+ * @copyright  Copyright cgoIT
+ * @author     cgoIT <https://cgo-it.de>
+ * @author     Christopher Bölter
+ * @author     Carsten Götzinger
+ * @license    LGPL-3.0-or-later
+ */
+
+namespace Cgoit\LeadsOptinBundle\Tests\Hook;
+
+use Cgoit\LeadsOptinBundle\Hook\ProcessFormDataHook;
+use Cgoit\LeadsOptinBundle\Tests\ContaoTestCase;
+use Contao\CoreBundle\Routing\ContentUrlGenerator;
+use Contao\Environment;
+use Contao\PageModel;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Terminal42\NotificationCenterBundle\NotificationCenter;
+use Terminal42\NotificationCenterBundle\Parcel\StampCollection;
+use Terminal42\NotificationCenterBundle\Receipt\ReceiptCollection;
+
+final class ProcessFormDataHookTest extends ContaoTestCase
+{
+    private const array POST = ['email' => 'jane@example.com', 'leads-opt-in-id' => 'abc'];
+
+    private Connection $db;
+
+    /**
+     * @var array<mixed>
+     */
+    private array $sent = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->db = $this->createDatabase();
+        $this->db->insert('tl_form_field', ['id' => 1, 'pid' => 5, 'name' => 'email', 'leadStore' => '1']);
+        $this->db->insert('tl_lead', ['id' => 1, 'main_id' => 5, 'form_id' => 5, 'post_data' => serialize(self::POST)]);
+
+        Environment::set('uri', 'https://example.com/formular.html');
+    }
+
+    public function testStoresTheTokenAndSendsTheOptInNotification(): void
+    {
+        $this->invoke($this->formConfig(), self::POST);
+
+        $lead = $this->db->fetchAssociative('SELECT * FROM tl_lead WHERE id=1');
+
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $lead['optin_token']);
+        $this->assertEqualsWithDelta(time(), $lead['optin_notification_tstamp'], 5);
+        $this->assertSame(0, (int) $lead['optin_tstamp']);
+        $this->assertNull($lead['optin_files']);
+        $this->assertSame(['email' => 'E-Mail'], unserialize($lead['optin_labels']));
+
+        $this->assertSame(9, $this->sent['id']);
+        $this->assertSame($lead['optin_token'], $this->sent['tokens']['optin_token']);
+        $this->assertSame('https://example.com/formular.html?token='.$lead['optin_token'], $this->sent['tokens']['optin_url']);
+        $this->assertSame('jane@example.com', $this->sent['tokens']['lead_email']);
+        $this->assertSame('jane@example.com', $this->sent['tokens']['form_email']);
+        $this->assertSame('admin@example.com', $this->sent['tokens']['admin_email']);
+        $this->assertArrayNotHasKey('form_leads-opt-in-id', $this->sent['tokens']);
+    }
+
+    #[DataProvider('targetUrls')]
+    public function testBuildsTheOptInUrlForTheTargetPage(string $pageUrl, string $expected): void
+    {
+        $page = $this->createModel(PageModel::class, ['id' => 3]);
+        (new \ReflectionProperty(PageModel::class, 'blnDetailsLoaded'))->setValue($page, true);
+
+        $urlGenerator = $this->createStub(ContentUrlGenerator::class);
+        $urlGenerator
+            ->method('generate')
+            ->willReturn($pageUrl)
+        ;
+
+        $this->container->set('contao.routing.content_url_generator', $urlGenerator);
+
+        $this->invoke($this->formConfig(['leadOptInTarget' => 3]), self::POST);
+
+        $token = $this->db->fetchOne('SELECT optin_token FROM tl_lead WHERE id=1');
+
+        $this->assertSame(\sprintf($expected, $token), $this->sent['tokens']['optin_url']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function targetUrls(): iterable
+    {
+        yield 'plain' => ['https://example.com/optin', 'https://example.com/optin?token=%s'];
+        yield 'with query' => ['https://example.com/optin?a=1', 'https://example.com/optin?a=1&token=%s'];
+        yield 'with fragment' => ['https://example.com/optin#top', 'https://example.com/optin?token=%s#top'];
+    }
+
+    /**
+     * @param array<string, mixed>  $config
+     * @param array<string, string> $post
+     */
+    #[DataProvider('ignoredSubmissions')]
+    public function testDoesNothing(array $config, array $post): void
+    {
+        $this->invoke($config, $post);
+
+        $this->assertSame([], $this->sent);
+        $this->assertSame('', $this->db->fetchOne('SELECT optin_token FROM tl_lead WHERE id=1'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, array<string, string>}>
+     */
+    public static function ignoredSubmissions(): iterable
+    {
+        $config = ['id' => 5, 'leadEnabled' => '1', 'leadOptIn' => '1', 'leadMain' => 0];
+
+        yield 'leads disabled' => [['leadEnabled' => ''] + $config, self::POST];
+        yield 'opt-in disabled' => [['leadOptIn' => ''] + $config, self::POST];
+        yield 'no opt-in id' => [$config, ['email' => 'jane@example.com']];
+        yield 'no stored lead' => [$config, ['email' => 'other@example.com'] + self::POST];
+    }
+
+    /**
+     * @param array<string, mixed> $overrides
+     *
+     * @return array<string, mixed>
+     */
+    private function formConfig(array $overrides = []): array
+    {
+        return $overrides + ['id' => 5, 'leadEnabled' => '1', 'leadOptIn' => '1', 'leadMain' => 0, 'leadOptInTarget' => 0, 'leadOptInNotification' => 9];
+    }
+
+    /**
+     * @param array<string, mixed>  $config
+     * @param array<string, string> $post
+     */
+    private function invoke(array $config, array $post): void
+    {
+        $notificationCenter = $this->createStub(NotificationCenter::class);
+        $notificationCenter
+            ->method('createBasicStampsForNotification')
+            ->willReturnCallback(
+                function (int $id, array $tokens): StampCollection {
+                    $this->sent = ['id' => $id, 'tokens' => $tokens];
+
+                    return new StampCollection();
+                },
+            )
+        ;
+        $notificationCenter
+            ->method('sendNotificationWithStamps')
+            ->willReturn(new ReceiptCollection())
+        ;
+
+        $hook = new ProcessFormDataHook($notificationCenter, $this->db, $this->createStringParser());
+        $hook($post, $config, null, ['email' => 'E-Mail'], $this->createForm([]));
+    }
+}

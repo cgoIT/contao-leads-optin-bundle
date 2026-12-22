@@ -31,8 +31,8 @@
     "source": "https://github.com/cgoIT/contao-leads-optin-bundle"
   },
   "require": {
-    "php": "^8.2",
-    "contao/core-bundle": "^5.3",
+    "php": "^8.3",
+    "contao/core-bundle": "^5.7",
     "codefog/contao-haste": "^5.1",
     "doctrine/dbal": "^3.3 || ^4.0",
     "symfony/config": "^6.0 || ^7.2",
@@ -49,8 +49,10 @@
     "menatwork/contao-multicolumnwizard-bundle": "^3.6"
   },
   "require-dev": {
+    "ext-pdo": "*",
     "contao/manager-plugin": "^2.3.1",
-    "terminal42/contao-build-tools": "dev-main"
+    "terminal42/contao-build-tools": "dev-main",
+    "phpunit/phpunit": "^11.5 || ^12.0"
   },
   "conflict": {
     "contao/manager-plugin": "<2.0 || >=3.0"
@@ -73,7 +75,14 @@
   },
   "scripts": {
     "all": [
-      "@fix-tools"
-    ]
+      "@fix-tools",
+      "@tests"
+    ],
+    "tests": "phpunit"
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "Cgoit\\LeadsOptinBundle\\Tests\\": "tests/"
+    }
   }
 }
