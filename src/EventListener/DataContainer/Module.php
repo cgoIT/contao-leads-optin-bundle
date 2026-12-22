@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * This file is part of cgoit\contao-leads-optin-bundle for Contao Open Source CMS.
  *
- * @copyright  Copyright (c) 2026, cgoIT
+ * @copyright  Copyright cgoIT
  * @author     cgoIT <https://cgo-it.de>
  * @author     Christopher Bölter
  * @author     Carsten Götzinger
@@ -36,6 +36,7 @@ class Module
     public function getNotifications(DataContainer $dc): array
     {
         $notificationOptions = [];
+
         $notifications = $this->db->prepare(
             "SELECT id,title FROM tl_nc_notification WHERE type='leads_optin_success_notification' ORDER BY title",
         )

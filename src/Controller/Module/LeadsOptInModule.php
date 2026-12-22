@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * This file is part of cgoit\contao-leads-optin-bundle for Contao Open Source CMS.
  *
- * @copyright  Copyright (c) 2026, cgoIT
+ * @copyright  Copyright cgoIT
  * @author     cgoIT <https://cgo-it.de>
  * @author     Christopher Bölter
  * @author     Carsten Götzinger
@@ -71,8 +71,8 @@ class LeadsOptInModule extends AbstractFrontendModuleController
     protected function getResponse(FragmentTemplate $template, ModuleModel $model, Request $request): Response
     {
         $token = Input::get('token');
-        $template->searchable = false;
 
+        $template->searchable = false;
         $template->isError = false;
         $template->showTokenForm = false;
         $template->errorMessage = $model->leadOptInErrorMessage;
@@ -137,6 +137,7 @@ class LeadsOptInModule extends AbstractFrontendModuleController
         }
 
         $formConfig = $form->row();
+
         $tokens = $this->generateTokens(
             $this->db,
             $this->stringParser,

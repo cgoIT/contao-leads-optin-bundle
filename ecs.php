@@ -11,7 +11,7 @@ return static function (ECSConfig $ecsConfig): void {
         'header' => <<<EOF
 This file is part of cgoit\\contao-leads-optin-bundle for Contao Open Source CMS.
 
-@copyright  Copyright (c) $year, cgoIT
+@copyright  Copyright cgoIT
 @author     cgoIT <https://cgo-it.de>
 @author     Christopher Bölter
 @author     Carsten Götzinger
